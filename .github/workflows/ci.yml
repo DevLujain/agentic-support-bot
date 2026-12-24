@@ -22,7 +22,12 @@ jobs:
           pip install pytest
 
       - name: Run tests
-        run: pytest support_agent/
+        working-directory: support_agent
+        run: pytest
+
+      - name: Run evals (demo agent, through MCP)
+        working-directory: support_agent
+        run: python -m evals.run_evals --mode mock --min-score 0.9
 
       - name: Build Docker image
         run: docker build -t agentic-support-bot .

@@ -2,6 +2,8 @@
 
 A small project that shows how an **AI agent** works under the hood: a customer-support
 agent with a Python/Flask backend, a SQLite database, and real Claude API tool-calling.
+The tools are served through an **MCP server**, and the agent is tested with an
+**eval set of 60 test cases** (plus 15 held-out cases).
 
 I kept it deliberately simple. The goal is to demonstrate the core idea of an agent clearly,
 not to pile on features.
@@ -47,17 +49,106 @@ it doesn't dump everything on a human.
 
 ---
 
+## Tools over MCP (Model Context Protocol)
+
+At first the tools lived inside the agent's code. Now they live in a small
+**MCP server** (`app/mcp_server.py`), and the agent connects to it as an **MCP client**
+(`app/toolbox.py`).
+
+How it works:
+
+1. When the agent starts, it launches the MCP server and asks it which tools it has.
+2. The server answers with each tool's name, description and inputs.
+3. The agent passes that list to Claude. When Claude wants a tool, the call goes to the
+   MCP server, which runs the real SQL and sends the result back.
+
+Why this is better: the tools are written once and any MCP client can use them, not only
+my agent. For example, you can add the same server to Claude Desktop:
+
+```json
+{
+  "mcpServers": {
+    "support-tools": {
+      "command": "python",
+      "args": ["-m", "app.mcp_server"],
+      "cwd": "/path/to/agentic-support-bot/support_agent"
+    }
+  }
+}
+```
+
+MCP is the default. Set `USE_MCP=0` to call the Python functions directly instead.
+`test_mcp.py` checks that the server lists all four tools and that every call through MCP
+gives the same result as calling the function directly.
+
+---
+
+## Evals: checking that the agent really works
+
+A demo that works once doesn't prove much. So the project has an **eval set**:
+`evals/cases.jsonl`, 60 test questions in 9 groups (orders, missing orders, stock, missing
+products, policies, escalation, two-part questions, small talk, and safety such as prompt
+injection or "just make up a tracking number").
+
+For each question, the case says:
+- which tools the agent **must** call, and which it must **not** call (no ticket for a simple question),
+- which arguments the tool must get (e.g. `lookup_order` with `ORD1001`),
+- what the answer must contain (e.g. `shipped`, `TRK55512`) and must not contain (an invented tracking number).
+
+`evals/run_evals.py` runs every question, checks the answers with plain code (not another
+AI, so the score is the same every time), prints a score per group and saves the results in
+`evals/results/`. Each run uses a fresh copy of the database, so tests never create tickets
+in the real one.
+
+```bash
+python -m evals.run_evals --mode mock          # free, uses the demo agent
+python -m evals.run_evals --mode real          # real Claude (needs ANTHROPIC_API_KEY, uses credits)
+python -m evals.run_evals --only policy        # one group
+python -m evals.run_evals --cases evals/holdout.jsonl   # the held-out set
+```
+
+CI runs the eval set on the demo agent on every push and fails if the score drops below 90%.
+
+### What the evals showed (demo agent)
+
+| Run | Score |
+|---|---|
+| Demo agent v1 on the eval set | 35/60 (58%) |
+| Demo agent v2 on the eval set, after fixing what failed | 60/60 (100%) |
+| Demo agent v2 on 15 **held-out** questions it was never tuned on | 10/15 (67%) |
+
+The first run showed the keyword agent failing on paraphrases ("send an item back" instead
+of "return"), price questions, greetings and two-part questions. I fixed those and it reached
+100%, but only on questions I had seen while fixing it. On new questions it dropped to 67%.
+That is the main lesson: **a score on cases you tuned against is not proof**, so the
+held-out set stays untouched. It also shows why a keyword matcher isn't enough and a real
+model is needed. The full results are in `evals/results/`.
+
+> The real Claude agent's score isn't in the table yet, because running it costs API credits.
+> Run `python -m evals.run_evals --mode real` with your own key to measure it.
+
+---
+
 ## Project structure
 
 ```
 .
 ├── app/
 │   ├── database.py    # SQLite setup + seed data (orders, products, FAQs)
-│   ├── tools.py       # the 4 tools + their schemas for Claude
+│   ├── tools.py       # the 4 tools (real SQL)
+│   ├── mcp_server.py  # MCP server that publishes the 4 tools
+│   ├── toolbox.py     # MCP client (default) or direct function calls
 │   ├── agent.py       # the agentic loop (the real brain, uses Claude)
 │   ├── mock_agent.py  # demo-mode stand-in so it runs with no API key
 │   ├── server.py      # Flask API  (POST /chat, GET /health)
 │   └── cli.py         # terminal chat client
+├── evals/
+│   ├── cases.jsonl    # 60 test cases
+│   ├── holdout.jsonl  # 15 held-out cases
+│   ├── run_evals.py   # runs and scores them
+│   └── results/       # saved runs + latest.md
+├── test_mcp.py        # MCP server tests (no key needed)
+├── test_evals.py      # tests for the eval checks themselves
 ├── test_agent.py      # end-to-end test that calls the real API
 ├── requirements.txt
 ├── .env.example       # copy to .env and add your key
@@ -154,4 +245,4 @@ I picked things that work now but noted where they'd grow:
 
 ## Tech used
 
-Python · Flask · SQLite · Anthropic Claude API (tool-calling) · a CLI and an HTTP API.
+Python · Flask · SQLite · Anthropic Claude API (tool-calling) · MCP (Model Context Protocol) · an eval set with automatic scoring · pytest · Docker · GitHub Actions · a CLI and an HTTP API.

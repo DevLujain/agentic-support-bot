@@ -14,7 +14,11 @@ import os
 
 # Keep the db file next to this script so paths don't break when you run
 # from a different folder.
-DB_PATH = os.path.join(os.path.dirname(__file__), "support.db")
+# SUPPORT_DB_PATH lets the evals use their own copy of the database, so test
+# runs don't fill the real one with tickets.
+DB_PATH = os.environ.get(
+    "SUPPORT_DB_PATH", os.path.join(os.path.dirname(__file__), "support.db")
+)
 
 
 def get_connection():

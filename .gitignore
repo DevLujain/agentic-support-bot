@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+.env
+venv/
+support_agent/app/support.db
+# individual eval runs (keep the named ones and latest.md)
+support_agent/evals/results/2*_*.json

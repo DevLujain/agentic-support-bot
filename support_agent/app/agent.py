@@ -18,11 +18,11 @@ import os
 import json
 import anthropic
 
-from .tools import TOOL_SCHEMAS, TOOL_FUNCTIONS
 from .mock_agent import MockAgent
+from .toolbox import build_toolbox
 
 # Model name - Sonnet is a good balance of smart + cheap for an agent like this.
-MODEL = "claude-sonnet-4-5-20250929"
+MODEL = os.environ.get("SUPPORT_MODEL", "claude-sonnet-4-5-20250929")
 
 # The system prompt sets the agent's personality and rules. Keeping the rules
 # tight here is what stops it from, say, escalating everything to a human.
@@ -39,9 +39,12 @@ MAX_TURNS = 6
 
 
 class SupportAgent:
-    def __init__(self, api_key: str | None = None):
+    def __init__(self, api_key: str | None = None, toolbox=None):
         # If no key is passed, the SDK reads ANTHROPIC_API_KEY from the env.
         self.client = anthropic.Anthropic(api_key=api_key or os.environ.get("ANTHROPIC_API_KEY"))
+        # The toolbox decides where the tools come from: the MCP server by
+        # default, or the local functions (USE_MCP=0).
+        self.toolbox = toolbox or build_toolbox()
 
     def run(self, user_message: str, history: list | None = None) -> dict:
         """
@@ -61,7 +64,7 @@ class SupportAgent:
                 model=MODEL,
                 max_tokens=1024,
                 system=SYSTEM_PROMPT,
-                tools=TOOL_SCHEMAS,
+                tools=self.toolbox.schemas(),
                 messages=messages,
             )
 
@@ -81,12 +84,9 @@ class SupportAgent:
                 if block.type != "tool_use":
                     continue
 
-                fn = TOOL_FUNCTIONS.get(block.name)
-                if fn is None:
-                    result = {"error": f"Unknown tool {block.name}"}
-                else:
-                    # block.input is the dict of arguments the model chose.
-                    result = fn(**block.input)
+                # block.input is the dict of arguments the model chose.
+                # With MCP, this call goes to the MCP server.
+                result = self.toolbox.call(block.name, block.input)
 
                 tool_log.append({"tool": block.name, "input": block.input, "result": result})
 
@@ -108,7 +108,7 @@ class SupportAgent:
         }
 
 
-def build_agent():
+def build_agent(toolbox=None):
     """
     Decide which agent to use.
 
@@ -123,7 +123,7 @@ def build_agent():
     """
     if os.environ.get("ANTHROPIC_API_KEY"):
         print("[agent] ANTHROPIC_API_KEY found - using the real Claude agent.")
-        return SupportAgent()
+        return SupportAgent(toolbox=toolbox)
     print("[agent] No API key set - running in DEMO MODE with the mock agent. "
           "Set ANTHROPIC_API_KEY to use the real Claude model.")
-    return MockAgent()
+    return MockAgent(toolbox=toolbox)
