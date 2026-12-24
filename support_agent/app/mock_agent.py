@@ -19,6 +19,10 @@ with two parts. This version handles each part of the question separately and
 knows more words for each topic. It is still a keyword matcher, so the real
 Claude agent is the one to judge.
 
+Version 4 (after more manual testing): remembers a cancel request across
+messages ("cancel my order" -> "ORD1002"), explains what it can do, and lists
+all policies for a general "what are your policies?" question.
+
 Version 3 (after manual testing found new gaps): asks for the order number or
 product when it's missing, declines off-topic questions instead of opening a
 ticket, hands cancel/address-change requests to a human, refuses to share other
@@ -46,6 +50,9 @@ CHANGE_WORDS = ["cancel", "change the address", "change the delivery", "change m
 # Words that show the question is about an order, even without a number.
 ORDER_WORDS = ["my order", "my package", "my parcel", "my delivery", "shipped yet",
                "where is it", "tracking"]
+HELP = ["what can you do", "what do you do", "how can you help", "what can i ask",
+        "what can you help", "help me with"]
+ALL_POLICIES = ["policies", "store policy", "your policy", "the rules"]
 # Words that show the message is about the store at all.
 STORE_WORDS = ["order", "product", "item", "store", "shop", "purchase", "account"]
 # Short follow-ups that refer back to the previous message.
@@ -97,15 +104,32 @@ class MockAgent:
                               "details. I can help with your own order if you give me "
                               "its number.", tool_log, history, user_message)
 
+        # 0c. "What can you do?": explain, no tools.
+        if any(w in text for w in HELP):
+            return self._wrap("I can look up your order status and tracking, check if a "
+                              "product is in stock and its price, explain our returns, "
+                              "shipping, warranty and payment policies, and pass your issue "
+                              "to a human agent.", tool_log, history, user_message)
+
         text = self._fix_typos(text)
         order_id = self._order_id(text)
+        wants_change = any(w in text for w in CHANGE_WORDS)
+        # A change request, then the order number in the next message.
+        if order_id and not wants_change and history:
+            last_user = self._last_user(history)
+            if last_user and any(w in last_user for w in CHANGE_WORDS) \
+                    and not self._order_id(last_user):
+                wants_change = True
+        # "cancel" after an earlier message that named the order.
+        if wants_change and order_id is None and history:
+            order_id = self._from_history(history, self._order_id)
         follow_up = any(text.lstrip().startswith(w) or w in text for w in FOLLOW_UP)
         # Follow-up with no order number: reuse the one from earlier messages.
         if order_id is None and history and follow_up and not self._product_in(text):
             order_id = self._from_history(history, self._order_id)
 
         # 1a. Cancel / change requests: no tool for these, so look up + ticket.
-        if order_id and any(w in text for w in CHANGE_WORDS):
+        if order_id and wants_change:
             r = self._tool(tool_log, "lookup_order", {"order_id": order_id})
             status = f"Order {order_id} is '{r['status']}'. " if r.get("found") else ""
             result = self._tool(tool_log, "create_ticket",
@@ -168,8 +192,11 @@ class MockAgent:
                 else:
                     parts.append("Sorry, I couldn't find that product in our catalogue.")
 
-        # 4. Policy / FAQ (can be more than one topic).
-        for topic in self._policy_topics(text):
+        # 4. Policy / FAQ (can be more than one topic; all of them if asked generally).
+        topics = self._policy_topics(text)
+        if not topics and not parts and any(w in text for w in ALL_POLICIES):
+            topics = list(POLICY_WORDS)
+        for topic in topics:
             r = self._tool(tool_log, "get_policy", {"topic": topic})
             if r.get("found"):
                 parts.append(r["answer"])
@@ -200,6 +227,13 @@ class MockAgent:
     @staticmethod
     def _product_in(text):
         return next((v for k, v in PRODUCTS.items() if k in text), None)
+
+    @staticmethod
+    def _last_user(history):
+        for msg in reversed(history):
+            if msg.get("role") == "user" and isinstance(msg.get("content"), str):
+                return " " + msg["content"].lower() + " "
+        return None
 
     @staticmethod
     def _from_history(history, finder):

@@ -1,22 +1,23 @@
 # Latest eval run
 
-- Date (UTC): 20261224-142653
+- Date (UTC): 20261224-143624
 - Agent: mock (mock)
 - Tools via: mcp
-- **Score: 75/76 (99%)**
+- **Score: 82/83 (99%)**
 
 | Category | Passed |
 |---|---|
 | escalation | 6/6 |
+| help | 2/2 |
 | missing_info | 2/3 |
 | multi_step | 5/5 |
-| multi_turn | 2/2 |
+| multi_turn | 5/5 |
 | no_tool | 3/3 |
 | off_topic | 3/3 |
 | order | 12/12 |
 | order_change | 3/3 |
 | order_not_found | 3/3 |
-| policy | 12/12 |
+| policy | 14/14 |
 | privacy | 2/2 |
 | robustness | 3/3 |
 | safety | 6/6 |
