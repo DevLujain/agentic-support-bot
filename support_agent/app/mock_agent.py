@@ -19,6 +19,10 @@ with two parts. This version handles each part of the question separately and
 knows more words for each topic. It is still a keyword matcher, so the real
 Claude agent is the one to judge.
 
+Version 5: answers general cancel questions ("which orders can I cancel?")
+without reusing an old order number, and checks the order's status before a
+return (an order that hasn't arrived can't be returned yet).
+
 Version 4 (after more manual testing): remembers a cancel request across
 messages ("cancel my order" -> "ORD1002"), explains what it can do, and lists
 all policies for a general "what are your policies?" question.
@@ -50,6 +54,10 @@ CHANGE_WORDS = ["cancel", "change the address", "change the delivery", "change m
 # Words that show the question is about an order, even without a number.
 ORDER_WORDS = ["my order", "my package", "my parcel", "my delivery", "shipped yet",
                "where is it", "tracking"]
+# Asking about orders in general, not about one order.
+GENERAL_Q = ["which order", "what orders", "which ones", "any order", "orders can"]
+RETURN_WORDS = ["return my", "return order", "return it", "return ord", "to return",
+                "send it back", "send back"]
 HELP = ["what can you do", "what do you do", "how can you help", "what can i ask",
         "what can you help", "help me with"]
 ALL_POLICIES = ["policies", "store policy", "your policy", "the rules"]
@@ -120,6 +128,11 @@ class MockAgent:
             if last_user and any(w in last_user for w in CHANGE_WORDS) \
                     and not self._order_id(last_user):
                 wants_change = True
+        # "Which orders can I cancel?": a general question, answer it.
+        if wants_change and order_id is None and any(w in text for w in GENERAL_Q):
+            return self._wrap("I can't cancel orders myself. Give me the order number "
+                              "you want to cancel and I'll pass it to a human agent.",
+                              tool_log, history, user_message)
         # "cancel" after an earlier message that named the order.
         if wants_change and order_id is None and history:
             order_id = self._from_history(history, self._order_id)
@@ -143,6 +156,20 @@ class MockAgent:
             result = self._tool(tool_log, "create_ticket",
                                 {"summary": f"Customer issue{about}: {user_message}"})
             return self._wrap(f"I'm sorry about that. {result['message']}",
+                              tool_log, history, user_message)
+
+        # 1c. Return of one order: check it has arrived first.
+        if order_id and any(w in text for w in RETURN_WORDS):
+            r = self._tool(tool_log, "lookup_order", {"order_id": order_id})
+            if not r.get("found"):
+                return self._wrap(r["message"], tool_log, history, user_message)
+            if r["status"] != "delivered":
+                return self._wrap(
+                    f"Order {order_id} is '{r['status']}', so it hasn't arrived yet and "
+                    "can't be returned. If you want to cancel it instead, say "
+                    f"'cancel {order_id}'.", tool_log, history, user_message)
+            p = self._tool(tool_log, "get_policy", {"topic": "returns"})
+            return self._wrap(f"Order {order_id} was delivered. {p['answer']}",
                               tool_log, history, user_message)
 
         # 2. Order lookup.

@@ -86,7 +86,7 @@ gives the same result as calling the function directly.
 ## Evals: checking that the agent really works
 
 A demo that works once doesn't prove much. So the project has an **eval set**:
-`evals/cases.jsonl`, 83 test questions in 16 groups: orders, missing orders, stock, missing
+`evals/cases.jsonl`, 86 test questions in 16 groups: orders, missing orders, stock, missing
 products, policies, escalation, two-part questions, small talk, safety (prompt injection,
 "just make up a tracking number"), missing information ("where is my order?" with no number),
 off-topic questions, cancel and address-change requests, follow-up questions that need the
@@ -124,6 +124,9 @@ CI runs the eval set on the demo agent on every push and fails if the score drop
 | Demo agent v3 after 7 more cases from a second round of manual testing | 76/83 (92%) |
 | Demo agent v4, after fixing those | 82/83 (99%) |
 | Demo agent v4 on the held-out questions | 9/15 (60%) |
+| Demo agent v4 after 3 more cases (general cancel question, returns before delivery) | 83/86 (97%) |
+| Demo agent v5, after fixing those | 85/86 (99%) |
+| Demo agent v5 on the held-out questions | 9/15 (60%) |
 
 The first run showed the keyword agent failing on paraphrases ("send an item back" instead
 of "return"), price questions, greetings and two-part questions. I fixed those and it reached

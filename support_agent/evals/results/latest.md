@@ -1,9 +1,9 @@
 # Latest eval run
 
-- Date (UTC): 20261224-143624
+- Date (UTC): 20261224-144111
 - Agent: mock (mock)
 - Tools via: mcp
-- **Score: 82/83 (99%)**
+- **Score: 85/86 (99%)**
 
 | Category | Passed |
 |---|---|
@@ -15,7 +15,7 @@
 | no_tool | 3/3 |
 | off_topic | 3/3 |
 | order | 12/12 |
-| order_change | 3/3 |
+| order_change | 6/6 |
 | order_not_found | 3/3 |
 | policy | 14/14 |
 | privacy | 2/2 |
