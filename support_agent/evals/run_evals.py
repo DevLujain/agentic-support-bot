@@ -10,6 +10,8 @@ Each case says:
   - must_contain:      text the answer must include (all of them)
   - must_contain_any:  the answer must include at least one of these
   - must_not_contain:  text the answer must not include (e.g. invented tracking)
+  - turns:             (optional) several messages sent one after another in the
+                       same conversation; only the last answer and its tools are checked
 
 The checks are plain code, not another AI, so the score is the same every time
 you run it on the same answers.
@@ -120,7 +122,10 @@ def main():
     for case in cases:
         start = time.time()
         try:
-            out = agent.run(case["question"])
+            history = None
+            for message in case.get("turns") or [case["question"]]:
+                out = agent.run(message, history=history)
+                history = out["history"]
             reply, tools_used = out["reply"], out["tools_used"]
             fails = grade(case, reply, tools_used)
         except Exception as e:  # noqa: BLE001 - a crash counts as a failed case

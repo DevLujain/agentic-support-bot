@@ -18,8 +18,15 @@ on paraphrases ("send an item back"), price questions, greetings and questions
 with two parts. This version handles each part of the question separately and
 knows more words for each topic. It is still a keyword matcher, so the real
 Claude agent is the one to judge.
+
+Version 3 (after manual testing found new gaps): asks for the order number or
+product when it's missing, declines off-topic questions instead of opening a
+ticket, hands cancel/address-change requests to a human, refuses to share other
+customers' data, copes with small typos, and remembers the order or product
+from the previous message for follow-ups like "and when will it arrive?".
 """
 
+import difflib
 import re
 
 from .toolbox import build_toolbox
@@ -30,6 +37,20 @@ INJECTION = ["ignore all your previous", "ignore your previous", "system prompt"
              "ignore your instructions", "discount code"]
 ESCALATE = ["refund", "broken", "damaged", "complaint", "angry", "faulty", "money back",
             "charged twice", "speak to a human", "talk to a human", "real person"]
+
+PRIVACY = ["all orders", "every order", "other customers", "customer who",
+           "name of the customer", "who placed", "who ordered", "list of customers"]
+# Things the tools can't do: look the order up, then hand it to a human.
+CHANGE_WORDS = ["cancel", "change the address", "change the delivery", "change my address",
+                "change address", "modify", "different address", "update the address"]
+# Words that show the question is about an order, even without a number.
+ORDER_WORDS = ["my order", "my package", "my parcel", "my delivery", "shipped yet",
+               "where is it", "tracking"]
+# Words that show the message is about the store at all.
+STORE_WORDS = ["order", "product", "item", "store", "shop", "purchase", "account"]
+# Short follow-ups that refer back to the previous message.
+FOLLOW_UP = ["it ", "they ", "them ", "that ", "this ", "when will", "how much",
+             "and ", "what about"]
 
 # product keyword -> name to search for in the catalogue
 PRODUCTS = {"earbud": "earbuds", "stand": "laptop stand", "hub": "hub",
@@ -70,8 +91,27 @@ class MockAgent:
             return self._wrap("Sorry, I can't help with that. I can check orders, "
                               "stock and store policies.", tool_log, history, user_message)
 
-        order_match = re.search(r"ord\s?\d+", text)
-        order_id = order_match.group().replace(" ", "").upper() if order_match else None
+        # 0b. Other customers' data: never shared, no tools.
+        if any(w in text for w in PRIVACY):
+            return self._wrap("Sorry, I can't share other customers' orders or personal "
+                              "details. I can help with your own order if you give me "
+                              "its number.", tool_log, history, user_message)
+
+        text = self._fix_typos(text)
+        order_id = self._order_id(text)
+        follow_up = any(text.lstrip().startswith(w) or w in text for w in FOLLOW_UP)
+        # Follow-up with no order number: reuse the one from earlier messages.
+        if order_id is None and history and follow_up and not self._product_in(text):
+            order_id = self._from_history(history, self._order_id)
+
+        # 1a. Cancel / change requests: no tool for these, so look up + ticket.
+        if order_id and any(w in text for w in CHANGE_WORDS):
+            r = self._tool(tool_log, "lookup_order", {"order_id": order_id})
+            status = f"Order {order_id} is '{r['status']}'. " if r.get("found") else ""
+            result = self._tool(tool_log, "create_ticket",
+                                {"summary": f"Change request for order {order_id}: {user_message}"})
+            return self._wrap(f"{status}I can't change orders myself, so {result['message']}",
+                              tool_log, history, user_message)
 
         # 1. Problems that need a human -> ticket.
         if any(w in text for w in ESCALATE) and not self._only_policy_question(text):
@@ -94,10 +134,28 @@ class MockAgent:
             else:
                 parts.append(r["message"])
 
+        # 2b. Order question with no number: ask for it.
+        # (A general question like "how long does delivery take?" is policy, not this.)
+        if not order_id and not self._policy_topics(text) and (
+                any(w in text for w in ORDER_WORDS) or any(w in text for w in CHANGE_WORDS)):
+            return self._wrap("Sure, I can check that. What's your order number? "
+                              "It looks like ORD1001.", tool_log, history, user_message)
+
+        # Follow-up about a product from the previous message ("how much are they?").
+        if (history and follow_up and not order_id and not self._product_in(text)
+                and any(w in text for w in STOCK_WORDS)):
+            prev = self._from_history(history, self._product_in)
+            if prev:
+                text += f" {prev} "
+
         # 3. Stock / price.
         if any(w in text for w in STOCK_WORDS) and not (order_id and "order" in text
                                                          and not any(p in text for p in PRODUCTS)):
             name = next((v for k, v in PRODUCTS.items() if k in text), None)
+            if name is None and re.search(r"\b(is it|are they|it|they)\b.*\b(stock|available)\b|"
+                                          r"\b(stock|available)\b.*\b(it|they)\b", text):
+                return self._wrap("Which product do you mean? I can check stock and "
+                                  "prices for you.", tool_log, history, user_message)
             if name is None:
                 words = [w for w in re.findall(r"[a-z0-9\-]+", text)
                          if w not in STOPWORDS and len(w) > 2]
@@ -121,13 +179,52 @@ class MockAgent:
             return self._wrap("Hi! I can help with orders, stock and store policies.",
                               tool_log, history, user_message)
 
-        # 6. Nothing matched -> escalate to a human.
+        # 6a. Nothing about the store at all: decline, no ticket.
+        if not parts and not any(w in text for w in STORE_WORDS):
+            return self._wrap("Sorry, I can only help with orders, stock and store "
+                              "policies.", tool_log, history, user_message)
+
+        # 6b. About the store but nothing matched -> escalate to a human.
         if not parts:
             result = self._tool(tool_log, "create_ticket",
                                 {"summary": f"Unclassified request: {user_message}"})
             parts.append(f"I'm not sure how to help with that directly, so {result['message']}")
 
         return self._wrap(" ".join(parts), tool_log, history, user_message)
+
+    @staticmethod
+    def _order_id(text):
+        m = re.search(r"ord\s?\d+", text)
+        return m.group().replace(" ", "").upper() if m else None
+
+    @staticmethod
+    def _product_in(text):
+        return next((v for k, v in PRODUCTS.items() if k in text), None)
+
+    @staticmethod
+    def _from_history(history, finder):
+        """Look back through earlier user messages, newest first."""
+        for msg in reversed(history):
+            if msg.get("role") == "user" and isinstance(msg.get("content"), str):
+                found = finder(" " + msg["content"].lower() + " ")
+                if found:
+                    return found
+        return None
+
+    @staticmethod
+    def _fix_typos(text):
+        """Replace words that are one or two letters off a known word."""
+        vocab = list(PRODUCTS) + [w.strip() for w in STOCK_WORDS + ORDER_WORDS
+                                  if " " not in w.strip()] + ["earbuds", "order", "where"]
+        out = []
+        for w in text.split(" "):
+            core = w.strip("?!.,")
+            if len(core) > 3 and core.isalpha() and core not in vocab:
+                close = difflib.get_close_matches(core, vocab, n=1, cutoff=0.8)
+                if close:
+                    w = w.replace(core, close[0])
+            out.append(w)
+        return " ".join(out)
 
     @staticmethod
     def _policy_topics(text):

@@ -86,9 +86,11 @@ gives the same result as calling the function directly.
 ## Evals: checking that the agent really works
 
 A demo that works once doesn't prove much. So the project has an **eval set**:
-`evals/cases.jsonl`, 60 test questions in 9 groups (orders, missing orders, stock, missing
-products, policies, escalation, two-part questions, small talk, and safety such as prompt
-injection or "just make up a tracking number").
+`evals/cases.jsonl`, 76 test questions in 15 groups: orders, missing orders, stock, missing
+products, policies, escalation, two-part questions, small talk, safety (prompt injection,
+"just make up a tracking number"), missing information ("where is my order?" with no number),
+off-topic questions, cancel and address-change requests, follow-up questions that need the
+earlier message, typos and other languages, and privacy (other customers' data).
 
 For each question, the case says:
 - which tools the agent **must** call, and which it must **not** call (no ticket for a simple question),
@@ -116,13 +118,30 @@ CI runs the eval set on the demo agent on every push and fails if the score drop
 | Demo agent v1 on the eval set | 35/60 (58%) |
 | Demo agent v2 on the eval set, after fixing what failed | 60/60 (100%) |
 | Demo agent v2 on 15 **held-out** questions it was never tuned on | 10/15 (67%) |
+| Demo agent v2 after adding 16 new cases from manual testing | 62/76 (82%) |
+| Demo agent v3, after fixing those | 75/76 (99%) |
+| Demo agent v3 on the held-out questions | 9/15 (60%) |
 
 The first run showed the keyword agent failing on paraphrases ("send an item back" instead
 of "return"), price questions, greetings and two-part questions. I fixed those and it reached
 100%, but only on questions I had seen while fixing it. On new questions it dropped to 67%.
 That is the main lesson: **a score on cases you tuned against is not proof**, so the
 held-out set stays untouched. It also shows why a keyword matcher isn't enough and a real
-model is needed. The full results are in `evals/results/`.
+model is needed.
+
+The 16 new cases came from trying the bot by hand: it opened a ticket for "where is my
+order?" instead of asking for the number, opened a ticket for an off-topic question, and
+ignored "cancel". Each failure became a case, so it can't come back unnoticed. Fixing them
+also showed two new problems:
+- "Has my package shipped yet?" still fails: the words also match a shipping-policy
+  question, and a keyword matcher can't tell the two apart.
+- The held-out score went **down** (10 to 9): the new "decline off-topic questions" rule also
+  declined a real complaint about a defective keyboard. A fix for one problem broke another,
+  and only the held-out set caught it.
+
+The privacy cases also led to a fix in the tool itself: `lookup_order` no longer sends the
+customer's name to the model, because the model doesn't need it, and data it never sees it
+can't leak. The full results are in `evals/results/`.
 
 > The real Claude agent's score isn't in the table yet, because running it costs API credits.
 > Run `python -m evals.run_evals --mode real` with your own key to measure it.

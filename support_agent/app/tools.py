@@ -23,12 +23,17 @@ def lookup_order(order_id: str) -> dict:
     """Find one order by its ID."""
     conn = get_connection()
     row = conn.execute(
-        "SELECT * FROM orders WHERE order_id = ?", (order_id.strip().upper(),)
+        "SELECT * FROM orders WHERE order_id = ?",
+        (order_id.replace(" ", "").upper(),),
     ).fetchone()
     conn.close()
     if row is None:
         return {"found": False, "message": f"No order found with ID {order_id}."}
-    return {"found": True, **dict(row)}
+    order = dict(row)
+    # Don't send the customer's name to the model: it doesn't need it to answer,
+    # and then it can't leak it. (Found by the privacy eval cases.)
+    order.pop("customer", None)
+    return {"found": True, **order}
 
 
 def check_stock(product_name: str) -> dict:
