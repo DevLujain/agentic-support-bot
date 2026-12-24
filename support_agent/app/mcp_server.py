@@ -43,6 +43,13 @@ def check_stock(product_name: str) -> dict:
 
 
 @server.tool()
+def list_products() -> dict:
+    """List every product the store sells, with price and whether it's in stock.
+    Use this for general questions like 'what do you sell?' or 'what's in stock?'."""
+    return tools.list_products()
+
+
+@server.tool()
 def get_policy(topic: str) -> dict:
     """Get the store policy for a topic.
     Valid topics: returns, shipping, warranty, payment."""

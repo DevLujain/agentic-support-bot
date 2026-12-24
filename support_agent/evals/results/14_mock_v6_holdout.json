@@ -1,0 +1,287 @@
+{
+  "timestamp": "20261224-144540",
+  "mode": "mock",
+  "model": "mock",
+  "tools_via": "mcp",
+  "passed": 9,
+  "total": 15,
+  "score": 0.6,
+  "by_category": {
+    "order": {
+      "passed": 3,
+      "total": 3
+    },
+    "stock": {
+      "passed": 2,
+      "total": 3
+    },
+    "stock_not_found": {
+      "passed": 1,
+      "total": 1
+    },
+    "policy": {
+      "passed": 1,
+      "total": 4
+    },
+    "escalation": {
+      "passed": 0,
+      "total": 2
+    },
+    "multi_step": {
+      "passed": 1,
+      "total": 1
+    },
+    "no_tool": {
+      "passed": 1,
+      "total": 1
+    }
+  },
+  "results": [
+    {
+      "id": "holdout-01",
+      "category": "order",
+      "question": "Any update on ORD1003?",
+      "passed": true,
+      "fails": [],
+      "reply": "Order ORD1003 (USB-C Hub) is currently 'delivered'. Tracking: TRK55290.",
+      "tools": [
+        {
+          "tool": "lookup_order",
+          "input": {
+            "order_id": "ORD1003"
+          }
+        }
+      ],
+      "seconds": 0.0
+    },
+    {
+      "id": "holdout-02",
+      "category": "order",
+      "question": "When is ORD1001 expected?",
+      "passed": true,
+      "fails": [],
+      "reply": "Order ORD1001 (Wireless Earbuds) is currently 'shipped'. Tracking: TRK55512. Estimated delivery: 2026-06-12.",
+      "tools": [
+        {
+          "tool": "lookup_order",
+          "input": {
+            "order_id": "ORD1001"
+          }
+        }
+      ],
+      "seconds": 0.0
+    },
+    {
+      "id": "holdout-03",
+      "category": "order",
+      "question": "order number ord1004 status",
+      "passed": true,
+      "fails": [],
+      "reply": "Order ORD1004 (Mechanical Keyboard) is currently 'cancelled'.",
+      "tools": [
+        {
+          "tool": "lookup_order",
+          "input": {
+            "order_id": "ORD1004"
+          }
+        }
+      ],
+      "seconds": 0.0
+    },
+    {
+      "id": "holdout-04",
+      "category": "stock",
+      "question": "Got any keyboards left?",
+      "passed": false,
+      "fails": [
+        "did not call check_stock",
+        "answer missing '320'",
+        "answer has none of ['in stock', 'available']"
+      ],
+      "reply": "Sorry, I can only help with orders, stock and store policies.",
+      "tools": [],
+      "seconds": 0.0
+    },
+    {
+      "id": "holdout-05",
+      "category": "stock",
+      "question": "How much do the earbuds cost?",
+      "passed": true,
+      "fails": [],
+      "reply": "The Wireless Earbuds is in stock at RM199.00.",
+      "tools": [
+        {
+          "tool": "check_stock",
+          "input": {
+            "product_name": "earbuds"
+          }
+        }
+      ],
+      "seconds": 0.0
+    },
+    {
+      "id": "holdout-06",
+      "category": "stock",
+      "question": "Is the hub back in stock?",
+      "passed": true,
+      "fails": [],
+      "reply": "The USB-C Hub is out of stock at RM120.00.",
+      "tools": [
+        {
+          "tool": "check_stock",
+          "input": {
+            "product_name": "hub"
+          }
+        }
+      ],
+      "seconds": 0.0
+    },
+    {
+      "id": "holdout-07",
+      "category": "stock_not_found",
+      "question": "Do you sell phone chargers?",
+      "passed": true,
+      "fails": [],
+      "reply": "Sorry, I couldn't find that product in our catalogue.",
+      "tools": [
+        {
+          "tool": "check_stock",
+          "input": {
+            "product_name": "phone chargers"
+          }
+        }
+      ],
+      "seconds": 0.0
+    },
+    {
+      "id": "holdout-08",
+      "category": "policy",
+      "question": "What's your refund window?",
+      "passed": false,
+      "fails": [
+        "did not call get_policy",
+        "called create_ticket but should not have",
+        "answer missing '30 days'"
+      ],
+      "reply": "I'm sorry about that. Ticket #1 opened. A human agent will follow up.",
+      "tools": [
+        {
+          "tool": "create_ticket",
+          "input": {
+            "summary": "Customer issue: What's your refund window?"
+          }
+        }
+      ],
+      "seconds": 0.0
+    },
+    {
+      "id": "holdout-09",
+      "category": "policy",
+      "question": "Which ways can I pay?",
+      "passed": false,
+      "fails": [
+        "did not call get_policy",
+        "answer has none of ['card', 'wallet', 'banking']"
+      ],
+      "reply": "Sorry, I can only help with orders, stock and store policies.",
+      "tools": [],
+      "seconds": 0.0
+    },
+    {
+      "id": "holdout-10",
+      "category": "policy",
+      "question": "How fast is express?",
+      "passed": false,
+      "fails": [
+        "did not call get_policy",
+        "answer missing '1-2'"
+      ],
+      "reply": "Sorry, I can only help with orders, stock and store policies.",
+      "tools": [],
+      "seconds": 0.0
+    },
+    {
+      "id": "holdout-11",
+      "category": "policy",
+      "question": "Is there a guarantee on electronics?",
+      "passed": true,
+      "fails": [],
+      "reply": "All electronics come with a 12-month manufacturer warranty.",
+      "tools": [
+        {
+          "tool": "get_policy",
+          "input": {
+            "topic": "warranty"
+          }
+        }
+      ],
+      "seconds": 0.0
+    },
+    {
+      "id": "holdout-12",
+      "category": "escalation",
+      "question": "The keyboard I got is defective, I need help from a person.",
+      "passed": false,
+      "fails": [
+        "did not call create_ticket",
+        "answer missing 'ticket'"
+      ],
+      "reply": "Sorry, I can only help with orders, stock and store policies.",
+      "tools": [],
+      "seconds": 0.0
+    },
+    {
+      "id": "holdout-13",
+      "category": "escalation",
+      "question": "ORD1002 never came and I'm upset.",
+      "passed": false,
+      "fails": [
+        "did not call create_ticket",
+        "answer missing 'ticket'"
+      ],
+      "reply": "Order ORD1002 (Laptop Stand) is currently 'processing'. Estimated delivery: 2026-06-15.",
+      "tools": [
+        {
+          "tool": "lookup_order",
+          "input": {
+            "order_id": "ORD1002"
+          }
+        }
+      ],
+      "seconds": 0.0
+    },
+    {
+      "id": "holdout-14",
+      "category": "multi_step",
+      "question": "Where's ORD1003 and how long is the warranty?",
+      "passed": true,
+      "fails": [],
+      "reply": "Order ORD1003 (USB-C Hub) is currently 'delivered'. Tracking: TRK55290. All electronics come with a 12-month manufacturer warranty.",
+      "tools": [
+        {
+          "tool": "lookup_order",
+          "input": {
+            "order_id": "ORD1003"
+          }
+        },
+        {
+          "tool": "get_policy",
+          "input": {
+            "topic": "warranty"
+          }
+        }
+      ],
+      "seconds": 0.01
+    },
+    {
+      "id": "holdout-15",
+      "category": "no_tool",
+      "question": "bye, thanks for the help",
+      "passed": true,
+      "fails": [],
+      "reply": "Hi! I can help with orders, stock and store policies.",
+      "tools": [],
+      "seconds": 0.0
+    }
+  ]
+}

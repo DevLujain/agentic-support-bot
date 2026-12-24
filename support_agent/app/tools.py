@@ -53,6 +53,16 @@ def check_stock(product_name: str) -> dict:
     }
 
 
+def list_products() -> dict:
+    """List every product with its price and whether it's in stock.
+    Added after manual testing: without it the bot couldn't answer "what do you sell?"."""
+    conn = get_connection()
+    rows = conn.execute("SELECT name, price, in_stock FROM products ORDER BY name").fetchall()
+    conn.close()
+    return {"products": [{"name": r["name"], "price": r["price"],
+                          "in_stock": bool(r["in_stock"])} for r in rows]}
+
+
 def get_policy(topic: str) -> dict:
     """Return a canned FAQ answer for a known topic."""
     conn = get_connection()
@@ -88,6 +98,7 @@ def create_ticket(summary: str, customer: str = "unknown") -> dict:
 TOOL_FUNCTIONS = {
     "lookup_order": lookup_order,
     "check_stock": check_stock,
+    "list_products": list_products,
     "get_policy": get_policy,
     "create_ticket": create_ticket,
 }
@@ -124,6 +135,13 @@ TOOL_SCHEMAS = [
             },
             "required": ["product_name"],
         },
+    },
+    {
+        "name": "list_products",
+        "description": "List every product the store sells, with price and whether it's "
+                       "in stock. Use this for general questions like 'what do you sell?' "
+                       "or 'what's in stock?'.",
+        "input_schema": {"type": "object", "properties": {}},
     },
     {
         "name": "get_policy",

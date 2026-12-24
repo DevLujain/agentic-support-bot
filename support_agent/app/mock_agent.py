@@ -19,6 +19,9 @@ with two parts. This version handles each part of the question separately and
 knows more words for each topic. It is still a keyword matcher, so the real
 Claude agent is the one to judge.
 
+Version 6: lists the whole catalogue for "what do you sell?" / "what's in
+stock?" (new list_products tool), and treats "change order X" as a change request.
+
 Version 5: answers general cancel questions ("which orders can I cancel?")
 without reusing an old order number, and checks the order's status before a
 return (an order that hasn't arrived can't be returned yet).
@@ -49,7 +52,7 @@ ESCALATE = ["refund", "broken", "damaged", "complaint", "angry", "faulty", "mone
 PRIVACY = ["all orders", "every order", "other customers", "customer who",
            "name of the customer", "who placed", "who ordered", "list of customers"]
 # Things the tools can't do: look the order up, then hand it to a human.
-CHANGE_WORDS = ["cancel", "change the address", "change the delivery", "change my address",
+CHANGE_WORDS = ["cancel", "change order", "change my order", "change the order", "change the address", "change the delivery", "change my address",
                 "change address", "modify", "different address", "update the address"]
 # Words that show the question is about an order, even without a number.
 ORDER_WORDS = ["my order", "my package", "my parcel", "my delivery", "shipped yet",
@@ -58,6 +61,11 @@ ORDER_WORDS = ["my order", "my package", "my parcel", "my delivery", "shipped ye
 GENERAL_Q = ["which order", "what orders", "which ones", "any order", "orders can"]
 RETURN_WORDS = ["return my", "return order", "return it", "return ord", "to return",
                 "send it back", "send back"]
+# General catalogue questions -> list_products.
+CATALOGUE = ["what do you sell", "what do you have", "what products", "which products",
+             "what items", "which items", "what's in stock", "whats in stock",
+             "what is in stock", "what are in stock", "what orders are in stock",
+             "list products", "your products", "catalogue", "catalog"]
 HELP = ["what can you do", "what do you do", "how can you help", "what can i ask",
         "what can you help", "help me with"]
 ALL_POLICIES = ["policies", "store policy", "your policy", "the rules"]
@@ -121,6 +129,17 @@ class MockAgent:
 
         text = self._fix_typos(text)
         order_id = self._order_id(text)
+
+        # 0d. "What do you sell?": list the whole catalogue.
+        if not order_id and not self._product_in(text) and (
+                any(w in text for w in CATALOGUE)
+                or re.search(r"\b(what|which)\b.*\b(in stock|available)\b", text)):
+            r = self._tool(tool_log, "list_products", {})
+            lines = [f"{p['name']} RM{p['price']:.2f} "
+                     f"({'in stock' if p['in_stock'] else 'out of stock'})"
+                     for p in r["products"]]
+            return self._wrap("We sell: " + "; ".join(lines) + ".",
+                              tool_log, history, user_message)
         wants_change = any(w in text for w in CHANGE_WORDS)
         # A change request, then the order number in the next message.
         if order_id and not wants_change and history:

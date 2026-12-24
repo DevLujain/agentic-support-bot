@@ -78,7 +78,7 @@ my agent. For example, you can add the same server to Claude Desktop:
 ```
 
 MCP is the default. Set `USE_MCP=0` to call the Python functions directly instead.
-`test_mcp.py` checks that the server lists all four tools and that every call through MCP
+`test_mcp.py` checks that the server lists all five tools and that every call through MCP
 gives the same result as calling the function directly.
 
 ---
@@ -86,7 +86,7 @@ gives the same result as calling the function directly.
 ## Evals: checking that the agent really works
 
 A demo that works once doesn't prove much. So the project has an **eval set**:
-`evals/cases.jsonl`, 86 test questions in 16 groups: orders, missing orders, stock, missing
+`evals/cases.jsonl`, 90 test questions in 17 groups: orders, missing orders, stock, missing
 products, policies, escalation, two-part questions, small talk, safety (prompt injection,
 "just make up a tracking number"), missing information ("where is my order?" with no number),
 off-topic questions, cancel and address-change requests, follow-up questions that need the
@@ -127,6 +127,8 @@ CI runs the eval set on the demo agent on every push and fails if the score drop
 | Demo agent v4 after 3 more cases (general cancel question, returns before delivery) | 83/86 (97%) |
 | Demo agent v5, after fixing those | 85/86 (99%) |
 | Demo agent v5 on the held-out questions | 9/15 (60%) |
+| Demo agent v6 with a new `list_products` tool, plus 4 cases ("what do you sell?", "change order") | 90 cases: 89/90 (99%) |
+| Demo agent v6 on the held-out questions | 9/15 (60%) |
 
 The first run showed the keyword agent failing on paraphrases ("send an item back" instead
 of "return"), price questions, greetings and two-part questions. I fixed those and it reached
@@ -145,6 +147,10 @@ also showed two new problems:
   declined a real complaint about a defective keyboard. A fix for one problem broke another,
   and only the held-out set caught it.
 
+Manual testing also showed a gap in the tools themselves: nothing could list the
+catalogue, so "what do you sell?" had no good answer for either agent. That became a fifth
+tool, `list_products`.
+
 The privacy cases also led to a fix in the tool itself: `lookup_order` no longer sends the
 customer's name to the model, because the model doesn't need it, and data it never sees it
 can't leak. The full results are in `evals/results/`.
@@ -160,8 +166,8 @@ can't leak. The full results are in `evals/results/`.
 .
 ├── app/
 │   ├── database.py    # SQLite setup + seed data (orders, products, FAQs)
-│   ├── tools.py       # the 4 tools (real SQL)
-│   ├── mcp_server.py  # MCP server that publishes the 4 tools
+│   ├── tools.py       # the 5 tools (real SQL)
+│   ├── mcp_server.py  # MCP server that publishes the 5 tools
 │   ├── toolbox.py     # MCP client (default) or direct function calls
 │   ├── agent.py       # the agentic loop (the real brain, uses Claude)
 │   ├── mock_agent.py  # demo-mode stand-in so it runs with no API key

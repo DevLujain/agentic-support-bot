@@ -28,7 +28,7 @@ def boxes():
 def test_server_lists_all_tools(boxes):
     _, mcp_box = boxes
     names = {t["name"] for t in mcp_box.schemas()}
-    assert names == {"lookup_order", "check_stock", "get_policy", "create_ticket"}
+    assert names == {"lookup_order", "check_stock", "list_products", "get_policy", "create_ticket"}
     for t in mcp_box.schemas():
         assert t["description"]
         assert t["input_schema"]["type"] == "object"
@@ -37,6 +37,7 @@ def test_server_lists_all_tools(boxes):
 @pytest.mark.parametrize("name,args", [
     ("lookup_order", {"order_id": "ORD1001"}),
     ("lookup_order", {"order_id": "ORD9999"}),
+    ("list_products", {}),
     ("check_stock", {"product_name": "hub"}),
     ("get_policy", {"topic": "returns"}),
     ("get_policy", {"topic": "unknown"}),
