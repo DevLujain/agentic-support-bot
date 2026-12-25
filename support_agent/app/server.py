@@ -54,4 +54,4 @@ def chat():
 
 if __name__ == "__main__":
     init_db()  # make sure the database exists before serving
-    app.run(host="0.0.0.0", port=5000, debug=True)
+    app.run(host="0.0.0.0", port=5000, debug=False)
